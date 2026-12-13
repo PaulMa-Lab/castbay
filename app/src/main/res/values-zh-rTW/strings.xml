@@ -372,4 +372,7 @@
     <string name="setting_notification_revival_note">部分電視待機時會停止映灣投屏。開啟此授權後，Android 可在待機後重新繫結服務以恢復接收；僅用於恢復，不讀取通知內容。未授權不影響現有投屏功能。</string>
     <string name="setting_notification_revival_open">通知存取權設定</string>
     <string name="setting_notification_revival_unavailable">此電視無法開啟通知存取權設定。</string>
+    <string name="web_photo_receiving">正在接收相片</string>
+    <string name="web_photo_from">傳送者：%1$s</string>
+    <string name="web_photo_cancel_hint">按返回鍵取消接收</string>
 </resources>
