@@ -61,6 +61,7 @@ class VideoRenderer(
     private var receivedFrames = 0L
     private var receivedBytes = 0L
     private var firstFrameAtMs = 0L
+    private val frameLatencySamplesMs = ArrayDeque<Double>()
 
     // For the stats overlay.
     private val inputRate = RateMeter()
@@ -84,7 +85,11 @@ class VideoRenderer(
             if (decoder != null && output != null) {
                 // Swap outputs without tearing down the decoder, so no new IDR frame is needed.
                 try {
+                    Log.i(TAG, "Switching decoder output surface: valid=${value?.isValid == true}, codec=${decoder.name}")
                     decoder.setOutputSurface(output)
+                    // Some TV OMX decoders lose their Surface scaling state after an output
+                    // Surface switch. Reapply the documented default explicitly.
+                    applyScalingMode(decoder, "surface_switch")
                     if (output === value) releasePlaceholderLocked()
                     return
                 } catch (error: Exception) {
@@ -107,6 +112,13 @@ class VideoRenderer(
             this.width = width
             this.height = height
             mimeType = requestedMime
+            val currentSurface = surface
+            Log.i(
+                TAG,
+                "Decoder configure requested: mime=$requestedMime input=${width}x$height " +
+                    "device=${Build.MANUFACTURER}/${Build.MODEL} android=${Build.VERSION.RELEASE} " +
+                    "sdk=${Build.VERSION.SDK_INT} surfaceValid=${currentSurface?.isValid == true}"
+            )
             startCodecIfReadyLocked()
         }
     }
@@ -223,11 +235,13 @@ class VideoRenderer(
                     codec = StatsFormat.codecName(mimeType), width = frameWidth, height = frameHeight, decoder = decoderName,
                     received = receivedFrames, bytes = receivedBytes, rendered = renderedFrames, dropped = droppedFrames,
                     keyFrames = keyFramesSeen, longestKeyGap = longestKeyGap,
+                    frameTimings = SessionSummary.frameTimingPercentiles(frameLatencySamplesMs.toList()),
                 )
                 Log.i(TAG, summary)
                 Diagnostics.record("video", summary)
             }
             receivedFrames = 0
+            frameLatencySamplesMs.clear()
             receivedBytes = 0
             firstFrameAtMs = 0
             releaseCodecLocked()
@@ -301,8 +315,10 @@ class VideoRenderer(
                 codec = decoder
                 renderedFrames = 0
                 decoder.start()
+                applyScalingMode(decoder, "decoder_start")
                 codecConfig?.let { pendingFrames.addFirst(Frame(it, 0, MediaCodec.BUFFER_FLAG_CODEC_CONFIG)) }
                 decoderName = decoder.name
+                Log.i(TAG, "Decoder started: codec=${decoder.name} input=${width}x$height mime=$mimeType lowLatency=$lowLatency")
                 return
             } catch (error: Exception) {
                 codec = null
@@ -399,7 +415,32 @@ class VideoRenderer(
         }
 
         override fun onOutputFormatChanged(mc: MediaCodec, format: MediaFormat) {
-            Log.i(TAG, "Decoder output format: $format")
+            val requestedSize = synchronized(lock) {
+                if (codec !== owner) return
+                // The platform may reset scaling after output-buffer/format changes. This is
+                // especially important when mirroring switches between portrait and landscape.
+                applyScalingMode(mc, "output_format_changed")
+                "${width}x$height"
+            }
+            fun intValue(key: String): Int? =
+                if (format.containsKey(key)) runCatching { format.getInteger(key) }.getOrNull() else null
+
+            val outputWidth = intValue(MediaFormat.KEY_WIDTH)
+            val outputHeight = intValue(MediaFormat.KEY_HEIGHT)
+            val cropLeft = intValue(KEY_CROP_LEFT)
+            val cropTop = intValue(KEY_CROP_TOP)
+            val cropRight = intValue(KEY_CROP_RIGHT)
+            val cropBottom = intValue(KEY_CROP_BOTTOM)
+            val visibleWidth = if (cropLeft != null && cropRight != null) cropRight - cropLeft + 1 else outputWidth
+            val visibleHeight = if (cropTop != null && cropBottom != null) cropBottom - cropTop + 1 else outputHeight
+            Log.i(
+                TAG,
+                "Decoder output format: codec=${mc.name} input=$requestedSize " +
+                    "output=${outputWidth}x$outputHeight stride=${intValue("stride")} " +
+                    "sliceHeight=${intValue("slice-height")} crop=${cropLeft ?: 0},${cropTop ?: 0}," +
+                    "${cropRight ?: "?"},${cropBottom ?: "?"} visible=${visibleWidth}x$visibleHeight " +
+                    "rotation=${intValue("rotation-degrees") ?: 0}; raw=$format"
+            )
             // The buffer is padded (e.g. 1920x1088 for a 448x972 portrait stream); the crop
             // rect is the part the sender actually drew.
             val width = if (format.containsKey(KEY_CROP_LEFT) && format.containsKey(KEY_CROP_RIGHT)) {
@@ -429,9 +470,17 @@ class VideoRenderer(
         }
     }
 
+    private fun applyScalingMode(decoder: MediaCodec, reason: String) {
+        runCatching { decoder.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT) }
+            .onSuccess { Log.i(TAG, "Surface scaling mode set: SCALE_TO_FIT reason=$reason codec=${decoder.name}") }
+            .onFailure { Log.w(TAG, "Could not set Surface scaling mode: reason=$reason codec=${decoder.name}", it) }
+    }
+
     /** A smoothed time from a frame's arrival to its release for display. */
     private fun recordDecodeLatency(arrivedNanos: Long) {
         val ms = (SystemClock.elapsedRealtimeNanos() - arrivedNanos) / 1_000_000.0
+        if (frameLatencySamplesMs.size >= MAX_FRAME_TIMING_SAMPLES) frameLatencySamplesMs.removeFirst()
+        frameLatencySamplesMs.addLast(ms)
         val previous = decodeLatencyMs
         decodeLatencyMs = if (previous == null) ms else previous + (ms - previous) * 0.1
         if (renderedFrames % 300 == 1L) Log.i(TAG, "Decode latency about ${decodeLatencyMs?.toInt()} ms; key frames $keyFramesSeen, longest gap $longestKeyGap frames, ${framesSinceKey} since the last")
@@ -476,6 +525,8 @@ class VideoRenderer(
         const val TAG = "CastBayVideo"
         /** About two seconds at 60 fps before the backlog is flushed. */
         const val MAX_PENDING_FRAMES = 120
+        /** Bound per-session diagnostic memory while retaining enough samples for percentiles. */
+        const val MAX_FRAME_TIMING_SAMPLES = 10_000
         // MediaFormat.KEY_CROP_* are only public from API 33.
         const val KEY_CROP_LEFT = "crop-left"
         const val KEY_CROP_RIGHT = "crop-right"

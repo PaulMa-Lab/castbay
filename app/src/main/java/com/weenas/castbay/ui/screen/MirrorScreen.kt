@@ -41,6 +41,7 @@ import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.stringResource
+import com.weenas.castbay.BuildConfig
 import com.weenas.castbay.R
 import com.weenas.castbay.ui.mirroringLabel
 import com.weenas.castbay.ui.AppBackground
@@ -122,14 +123,71 @@ import androidx.compose.ui.unit.sp
 import java.util.Date
 import java.util.Locale
 import com.weenas.castbay.service.AirPlayConnectionState
+import com.weenas.castbay.service.ReceiverIssue
+import com.weenas.castbay.service.ReceiverIssueMessages
 import com.weenas.castbay.viewmodel.AirPlayViewModel
 import com.weenas.castbay.ui.timedMeasure
 import com.weenas.castbay.ui.timedComposition
+import com.weenas.castbay.ui.Pressable
+import com.weenas.castbay.ui.PressableButton
+import com.weenas.castbay.ui.theme.LocalReducedMotion
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MirrorScreen(viewModel: AirPlayViewModel) {
     val state by viewModel.state.collectAsState()
+    val photoState by viewModel.browserPhotoTransferState.collectAsState()
+
+    if (BuildConfig.REMOTE_CAST_ENABLED && photoState.phase == com.weenas.castbay.service.BrowserPhotoTransferState.Phase.RECEIVING) {
+        BackHandler { viewModel.cancelBrowserPhotoTransfer() }
+        val photoView = LocalView.current
+        DisposableEffect(Unit) {
+            photoView.keepScreenOn = true
+            onDispose { photoView.keepScreenOn = false }
+        }
+        val progress = if (photoState.totalBytes > 0) photoState.receivedBytes.toFloat() / photoState.totalBytes else 0f
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth(0.72f)) {
+                Text(stringResource(R.string.web_photo_receiving), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(16.dp))
+                Text(stringResource(R.string.web_photo_from, photoState.senderName.ifBlank { stringResource(R.string.web_cast_default_requester) }), color = Color(0xFFB8C7E8), fontSize = 20.sp)
+                Spacer(Modifier.height(24.dp))
+                Text(photoState.fileName, color = Color.White, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(16.dp))
+                androidx.compose.material3.LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
+                Text("${(progress * 100).toInt()}%", color = Color.White, fontSize = 18.sp)
+                Spacer(Modifier.height(20.dp))
+                Text(stringResource(R.string.web_photo_cancel_hint), color = Color(0xFFB8C7E8), fontSize = 16.sp)
+            }
+        }
+        return
+    }
+
+    if (BuildConfig.REMOTE_CAST_ENABLED && photoState.bitmap != null) {
+        BackHandler { viewModel.dismissBrowserPhoto() }
+        val photoView = LocalView.current
+        DisposableEffect(Unit) {
+            photoView.keepScreenOn = true
+            onDispose { photoView.keepScreenOn = false }
+        }
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            Image(
+                bitmap = photoState.bitmap!!.asImageBitmap(),
+                contentDescription = photoState.fileName,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+            Text(
+                stringResource(R.string.web_photo_from, photoState.senderName.ifBlank { stringResource(R.string.web_cast_default_requester) }),
+                color = Color.White,
+                fontSize = 18.sp,
+                modifier = Modifier.align(Alignment.TopStart).padding(24.dp)
+                    .clip(RoundedCornerShape(20.dp)).background(Color(0x99000000)).padding(horizontal = 18.dp, vertical = 10.dp)
+            )
+        }
+        return
+    }
 
     // Mirroring and AirPlay video own the whole screen: no app bar, no padding, just the picture.
     val stream = state.streamInfo
@@ -386,14 +444,14 @@ fun MirrorScreen(viewModel: AirPlayViewModel) {
                 AirPlayConnectionState.Idle -> IdleScreen(viewModel = viewModel, stopping = quitting)
                 AirPlayConnectionState.Discovering -> DiscoveringScreen(
                     viewModel = viewModel,
-                    lastError = state.errorMessage
+                    issue = state.receiverIssue
                 )
                 // Same screen as Idle ("Starting…"), so starting doesn't flash an extra screen.
                 AirPlayConnectionState.Registering -> IdleScreen(viewModel = viewModel)
                 AirPlayConnectionState.AdvertisingOnly -> AdvertisingOnlyScreen(
                     onStop = { viewModel.stopServer() }
                 )
-                AirPlayConnectionState.Connecting -> ConnectingScreen(viewModel, state.streamInfo.sender)
+                AirPlayConnectionState.Connecting -> ConnectingScreen(viewModel, state.streamInfo)
                 AirPlayConnectionState.Connected -> ConnectedScreen(
                     viewModel = viewModel,
                     streamInfo = state.streamInfo
@@ -403,10 +461,11 @@ fun MirrorScreen(viewModel: AirPlayViewModel) {
                     streamInfo = state.streamInfo
                 )
                 AirPlayConnectionState.Disconnected -> DisconnectedScreen(
+                    issue = state.receiverIssue,
                     onStart = { viewModel.startServer() }
                 )
                 AirPlayConnectionState.Error -> ErrorScreen(
-                    error = state.errorMessage ?: stringResource(R.string.unknown_error),
+                    issue = state.receiverIssue,
                     onRetry = { viewModel.startServer() },
                     onDiagnostics = { viewModel.navigateToDiagnostics() }
                 )
@@ -431,7 +490,7 @@ fun IdleScreen(viewModel: AirPlayViewModel, stopping: Boolean = false) {
 }
 
 @Composable
-fun DiscoveringScreen(viewModel: AirPlayViewModel, lastError: String? = null) {
+fun DiscoveringScreen(viewModel: AirPlayViewModel, issue: ReceiverIssue? = null) {
     HomeScreen(viewModel) {
         // How to cast from each device is on the Help screen.
         // Text's default style has a fixed 24 sp line height, so larger text that may wrap sets
@@ -444,18 +503,20 @@ fun DiscoveringScreen(viewModel: AirPlayViewModel, lastError: String? = null) {
             fontSize = 16.sp,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
-        if (lastError != null) {
-            // Why the last AirPlay video stopped, e.g. the TV couldn't reach the video site.
+        if (issue != null) {
             Spacer(modifier = Modifier.height(16.dp))
-            Text(lastError, color = Color(0xFFFFB4AB), fontSize = 18.sp)
+            Text(receiverIssueText(issue), color = Color(0xFFFFB4AB), fontSize = 18.sp)
         }
     }
 }
 
-/** Room for the home screen's status, so the brand and buttons stay put as it changes. */
+/** The status area stays fixed for ordinary waiting and crash states. */
 private val HOME_STATUS_MIN_HEIGHT = 190.dp
-/** Less of it on short screens (see [LocalShortHome]). */
+/** Less status space on short screens (see [LocalShortHome]). */
 private val SHORT_HOME_STATUS_MIN_HEIGHT = 88.dp
+/** Keep a usable viewport for the consent card when the surrounding home page must scroll. */
+private val CONSENT_STATUS_MIN_VIEWPORT = 200.dp
+private val CONSENT_CARD_SCROLL_THRESHOLD = 240.dp
 private val SHORT_HOME_HEIGHT = 500.dp
 
 /** The brand and status area keep one geometry while receiver and pairing states change. */
@@ -464,7 +525,6 @@ private fun HomeScreen(viewModel: AirPlayViewModel, showNotice: Boolean = true, 
     val crashNotice by viewModel.crashNotice.collectAsState()
     val consentNeeded by viewModel.consentNeeded.collectAsState()
     val settings by viewModel.settings.collectAsState()
-    val pairingState by viewModel.browserCastPairingState.collectAsState()
     var showReceiverInfo by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         // Let the brand, status and controls reach the screen before composing the secondary
@@ -483,7 +543,8 @@ private fun HomeScreen(viewModel: AirPlayViewModel, showNotice: Boolean = true, 
                     )
                 },
                 rightPanel = {
-                    if (settings.webCastingEnabled) {
+                    if (com.weenas.castbay.BuildConfig.REMOTE_CAST_ENABLED && settings.webCastingEnabled) {
+                        val pairingState by viewModel.browserCastPairingState.collectAsState()
                         BrowserCastPairingCard(
                             state = pairingState,
                             onRefresh = viewModel::refreshBrowserCastPairing
@@ -508,12 +569,33 @@ private fun HomeScreen(viewModel: AirPlayViewModel, showNotice: Boolean = true, 
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(stringResource(R.string.app_tagline), fontSize = 18.sp, color = Color.Gray, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     Spacer(modifier = Modifier.height(16.dp))
-                    val statusHeight = if (LocalShortHome.current) SHORT_HOME_STATUS_MIN_HEIGHT else HOME_STATUS_MIN_HEIGHT
+                    val configuration = LocalConfiguration.current
+                    val consentVisible = consentNeeded && showNotice && crashNotice == null
+                    val regularStatusHeight = if (LocalShortHome.current) SHORT_HOME_STATUS_MIN_HEIGHT else HOME_STATUS_MIN_HEIGHT
+                    val fontScale = configuration.fontScale
+                    val brandHeight = 72.dp + 12.dp + 26.dp * fontScale + 6.dp + 24.dp * fontScale + 16.dp
+                    val availableConsentHeight = (
+                        configuration.screenHeightDp.dp - 64.dp - 48.dp - brandHeight
+                    ).coerceAtLeast(0.dp)
+                    val statusHeight = if (consentVisible) {
+                        availableConsentHeight.coerceAtLeast(CONSENT_STATUS_MIN_VIEWPORT)
+                    } else {
+                        regularStatusHeight
+                    }
+                    val consentNeedsScroll = consentVisible &&
+                        statusHeight < CONSENT_CARD_SCROLL_THRESHOLD * fontScale
                     Box(
-                        Modifier.fillMaxWidth().height(statusHeight).verticalScroll(rememberScrollState()).timedMeasure("home.status"),
+                        Modifier.fillMaxWidth().height(statusHeight).timedMeasure("home.status"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) { statusBlock() }
+                        Column(
+                            modifier = Modifier
+                                .then(if (consentNeedsScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                                .offset(y = if (consentVisible && !consentNeedsScroll) 12.dp else 0.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            statusBlock()
+                        }
                     }
             }
             }
@@ -552,11 +634,11 @@ private fun CrashNoticeCard(notice: AirPlayViewModel.CrashNotice, viewModel: Air
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (notice) {
                     AirPlayViewModel.CrashNotice.Ask -> {
-                        HomeButton(stringResource(R.string.crash_send), onClick = { viewModel.sendCrashReport() })
-                        HomeButton(stringResource(R.string.crash_dismiss), muted = true, onClick = { viewModel.dismissCrashNotice() })
+                        PressableButton(stringResource(R.string.crash_send), onClick = { viewModel.sendCrashReport() }, minWidth = LocalHomeButtonMinWidth.current)
+                        PressableButton(stringResource(R.string.crash_dismiss), onClick = { viewModel.dismissCrashNotice() }, muted = true, minWidth = LocalHomeButtonMinWidth.current)
                     }
                     AirPlayViewModel.CrashNotice.Sending -> {}
-                    else -> HomeButton(stringResource(R.string.crash_ok), muted = true, onClick = { viewModel.dismissCrashNotice() })
+                    else -> PressableButton(stringResource(R.string.crash_ok), onClick = { viewModel.dismissCrashNotice() }, muted = true, minWidth = LocalHomeButtonMinWidth.current)
                 }
             }
         }
@@ -587,10 +669,10 @@ private fun ConsentCard(viewModel: AirPlayViewModel) {
         Text(stringResource(R.string.consent_note), fontSize = 14.sp, color = Color.Gray, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         CompositionLocalProvider(LocalHomeButtonMinWidth provides 96.dp) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HomeButton(stringResource(R.string.consent_stats, state(statistics)), Modifier.initialFocus(), muted = !statistics, onClick = { statistics = !statistics })
-                HomeButton(stringResource(R.string.consent_errors, state(errorReports)), muted = !errorReports, onClick = { errorReports = !errorReports })
+                PressableButton(stringResource(R.string.consent_stats, state(statistics)), onClick = { statistics = !statistics }, modifier = Modifier.initialFocus(), muted = !statistics, minWidth = LocalHomeButtonMinWidth.current)
+                PressableButton(stringResource(R.string.consent_errors, state(errorReports)), onClick = { errorReports = !errorReports }, muted = !errorReports, minWidth = LocalHomeButtonMinWidth.current)
             }
-            HomeButton(stringResource(R.string.consent_done), onClick = { viewModel.answerConsent(statistics, errorReports) })
+            PressableButton(stringResource(R.string.consent_done), onClick = { viewModel.answerConsent(statistics, errorReports) }, minWidth = LocalHomeButtonMinWidth.current)
         }
     }
 }
@@ -671,27 +753,28 @@ private fun HomeActions(
 @Composable
 private fun NetworkHomeAction(viewModel: AirPlayViewModel) {
     val network by viewModel.network.collectAsState()
-    var focused by remember { mutableStateOf(false) }
+    val reducedMotion = LocalReducedMotion.current
     val label = stringResource(R.string.info_network)
     val context = LocalContext.current
-    Surface(
+    Pressable(
         onClick = {
             if (!openNetworkSettings(context, network.type)) {
                 Toast.makeText(context, context.getString(R.string.network_settings_unavailable), Toast.LENGTH_SHORT).show()
             }
         },
-        shape = RoundedCornerShape(18.dp),
-        color = if (focused) Color(0xFF5441A8) else Color.Transparent,
-        border = if (focused) BorderStroke(2.dp, Color.White) else null,
+        label = label,
+        focusShape = RoundedCornerShape(18.dp),
         modifier = Modifier
-            .onFocusChanged { focused = it.hasFocus }
-            .animateContentSize()
+            .then(if (reducedMotion) Modifier else Modifier.animateContentSize())
             .height(44.dp)
             .widthIn(min = 48.dp)
-            .semantics { contentDescription = label }
-    ) {
+    ) { pressState ->
+        val focused = pressState.focused
         Row(
-            Modifier.padding(horizontal = if (focused) 12.dp else 12.dp),
+            Modifier
+                .clip(RoundedCornerShape(18.dp))
+                .background(if (focused) Color(0xFF5441A8) else Color.Transparent)
+                .padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -782,23 +865,24 @@ private fun HomeAction(
     badge: Boolean = false,
     onClick: () -> Unit
 ) {
-    var focused by remember { mutableStateOf(false) }
-    val surfaceColor = if (focused) Color(0xFF5441A8) else Color.Transparent
+    val reducedMotion = LocalReducedMotion.current
     Box {
-        Surface(
+        Pressable(
             onClick = onClick,
-            shape = RoundedCornerShape(18.dp),
-            color = surfaceColor,
-            border = if (focused) BorderStroke(2.dp, Color.White) else null,
+            label = label,
+            focusShape = RoundedCornerShape(18.dp),
             modifier = modifier
-                .onFocusChanged { focused = it.hasFocus }
-                .animateContentSize()
+                .then(if (reducedMotion) Modifier else Modifier.animateContentSize())
                 .height(44.dp)
                 .widthIn(min = 48.dp)
-                .semantics { contentDescription = label }
-        ) {
+        ) { pressState ->
+            val focused = pressState.focused
+            val surfaceColor = if (focused) Color(0xFF5441A8) else Color.Transparent
             Row(
-                modifier = Modifier.padding(horizontal = if (focused) 16.dp else 15.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(surfaceColor)
+                    .padding(horizontal = if (focused) 16.dp else 15.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (focused) 10.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1010,9 +1094,9 @@ private fun BrowserCastPairingCard(state: BrowserCastPairingState, onRefresh: ()
                 is BrowserCastPairingState.Refreshing -> Text(stringResource(R.string.pairing_updating), color = Color(0xFFE0E0E5), fontSize = 15.sp)
                 is BrowserCastPairingState.Failed -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.pairing_failed), color = Color(0xFFFFB4AB), fontSize = 14.sp)
-                    HomeButton(stringResource(R.string.action_retry), onClick = onRefresh)
+                    PressableButton(stringResource(R.string.action_retry), onClick = onRefresh)
                 }
-                is BrowserCastPairingState.Ready -> HomeButton(stringResource(R.string.pairing_refresh), onClick = onRefresh)
+                is BrowserCastPairingState.Ready -> PressableButton(stringResource(R.string.pairing_refresh), onClick = onRefresh)
             }
         }
     }
@@ -1065,7 +1149,9 @@ fun ReceiverInfo(viewModel: AirPlayViewModel, compact: Boolean = false) {
         InfoRow(stringResource(R.string.info_mirroring), mirroringLabel(mirroring))
         InfoRow(stringResource(R.string.info_desktop), stringResource(if (settings.desktopEnabled) R.string.on else R.string.off))
         InfoRow(stringResource(R.string.info_dlna), stringResource(if (settings.dlnaEnabled) R.string.on else R.string.off))
-        InfoRow(stringResource(R.string.info_web_cast), stringResource(if (settings.webCastingEnabled) R.string.on else R.string.off))
+        if (com.weenas.castbay.BuildConfig.REMOTE_CAST_ENABLED) {
+            InfoRow(stringResource(R.string.info_web_cast), stringResource(if (settings.webCastingEnabled) R.string.on else R.string.off))
+        }
         InfoRow(stringResource(R.string.info_access), accessLabel(settings.access))
         InfoRow(stringResource(R.string.info_second_device), stringResource(if (settings.allowTakeover) R.string.info_takes_over else R.string.info_refused))
         if (network.type == NetworkStatus.Type.NONE) {
@@ -1111,11 +1197,15 @@ fun AdvertisingOnlyScreen(onStop: () -> Unit) {
 }
 
 @Composable
-fun ConnectingScreen(viewModel: AirPlayViewModel, sender: String) {
+fun ConnectingScreen(viewModel: AirPlayViewModel, streamInfo: com.weenas.castbay.service.StreamInfo) {
     // The home screen stays, with the status saying who is connecting, so nothing flashes in between.
     HomeScreen(viewModel, showNotice = false) {
         Text(
-            if (sender.isEmpty()) stringResource(R.string.connecting) else stringResource(R.string.connecting_from, sender),
+            when {
+                streamInfo.senderResponsive -> stringResource(R.string.connected_waiting_for_playback)
+                streamInfo.sender.isEmpty() -> stringResource(R.string.connecting)
+                else -> stringResource(R.string.connecting_from, streamInfo.sender)
+            },
             color = Color.White, fontSize = 28.sp, lineHeight = 36.sp,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             // A very long device name must not push the buttons off the screen.
@@ -1269,19 +1359,18 @@ fun AudioPlayback(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(it, fontSize = 24.sp, color = MUSIC_TEXT_TERTIARY, maxLines = 1, modifier = Modifier.marquee())
                 }
-                if (lyrics != null || lyricsEnabled) {
-                    // Short screens show the line being sung alone.
-                    val contextLines = if (short) 0 else if (compact) 1 else 2
-                    Spacer(modifier = Modifier.height(if (short) 8.dp else if (compact) 14.dp else 20.dp))
+                // Keep the lyric area in the column for every state so the progress and controls
+                // retain the same position when lyrics are hidden, unavailable, or loading.
+                val contextLines = if (short) 0 else if (compact) 1 else 2
+                Spacer(modifier = Modifier.height(if (short) 8.dp else if (compact) 14.dp else 20.dp))
+                Box(
+                    modifier = Modifier.height(lyricsHeight(contextLines)),
+                    contentAlignment = Alignment.CenterStart
+                ) {
                     if (lyrics != null) {
                         LyricsView(lyrics, nowPlaying.currentPositionSec(now), contextLines)
-                    } else {
-                        // Blank while looking up; a faint note once it's known there are none.
-                        Box(modifier = Modifier.height(lyricsHeight(contextLines)), contentAlignment = Alignment.CenterStart) {
-                            if (lyricsNote != null) {
-                                Text(lyricsNote, fontSize = 22.sp, color = Color.White.copy(alpha = 0.35f))
-                            }
-                        }
+                    } else if (lyricsEnabled && lyricsNote != null) {
+                        Text(lyricsNote, fontSize = 22.sp, color = Color.White.copy(alpha = 0.35f))
                     }
                 }
                 if (nowPlaying.durationSec > 0) {
@@ -1748,7 +1837,7 @@ fun MirroringVideo(
     pictureMode: String,
     modifier: Modifier = Modifier
 ) {
-    if (streamInfo.isWebCast) {
+    if (BuildConfig.REMOTE_CAST_ENABLED && streamInfo.isWebCast) {
         BoxWithConstraints(
             modifier = modifier.fillMaxSize().clipToBounds().background(Color.Black).focusable(),
             contentAlignment = Alignment.Center
@@ -1782,14 +1871,46 @@ fun MirroringVideo(
         AndroidView(
             factory = { context ->
                 SurfaceView(context).apply {
+                    val videoView = this
+                    addOnLayoutChangeListener { view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                        if (left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom) {
+                            val frame = holder.surfaceFrame
+                            Log.i(
+                                "MirroringVideo",
+                                "SurfaceView bounds ${left},${top}-${right},${bottom}; " +
+                                    "surfaceFrame ${frame.width()}x${frame.height()} at ${frame.left},${frame.top}"
+                            )
+                        }
+                    }
                     holder.addCallback(object : SurfaceHolder.Callback {
                         override fun surfaceCreated(holder: SurfaceHolder) {
+                            val frame = holder.surfaceFrame
+                            Log.i(
+                                "MirroringVideo",
+                                "Surface created valid=${holder.surface.isValid}; " +
+                                    "surfaceFrame ${frame.width()}x${frame.height()} at ${frame.left},${frame.top}; " +
+                                    "view=${videoView.width}x${videoView.height}"
+                            )
                             viewModel.setVideoSurface(holder.surface)
                         }
 
-                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                            val frame = holder.surfaceFrame
+                            Log.i(
+                                "MirroringVideo",
+                                "Surface changed ${width}x${height} format=$format; " +
+                                    "surfaceFrame ${frame.width()}x${frame.height()} at ${frame.left},${frame.top}; " +
+                                    "view=${videoView.width}x${videoView.height}"
+                            )
+                        }
 
                         override fun surfaceDestroyed(holder: SurfaceHolder) {
+                            val frame = holder.surfaceFrame
+                            Log.i(
+                                "MirroringVideo",
+                                "Surface destroyed; surfaceFrame ${frame.width()}x${frame.height()} at ${frame.left},${frame.top}; " +
+                                    "view=${videoView.width}x${videoView.height}"
+                            )
                             viewModel.setVideoSurface(null)
                         }
                     })
@@ -1802,7 +1923,7 @@ fun MirroringVideo(
 }
 
 @Composable
-fun DisconnectedScreen(onStart: () -> Unit) {
+fun DisconnectedScreen(issue: ReceiverIssue? = null, onStart: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1811,6 +1932,10 @@ fun DisconnectedScreen(onStart: () -> Unit) {
         verticalArrangement = Arrangement.Center
     ) {
         Text(stringResource(R.string.disconnected), fontSize = 32.sp, color = Color.White)
+        if (issue != null) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(receiverIssueText(issue), color = Color.Gray)
+        }
         Spacer(modifier = Modifier.height(32.dp))
         Button(onClick = onStart, modifier = Modifier.initialFocus()) {
             Text(stringResource(R.string.action_start), fontSize = 20.sp)
@@ -1819,7 +1944,7 @@ fun DisconnectedScreen(onStart: () -> Unit) {
 }
 
 @Composable
-fun ErrorScreen(error: String, onRetry: () -> Unit, onDiagnostics: () -> Unit) {
+fun ErrorScreen(issue: ReceiverIssue?, onRetry: () -> Unit, onDiagnostics: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1829,7 +1954,7 @@ fun ErrorScreen(error: String, onRetry: () -> Unit, onDiagnostics: () -> Unit) {
     ) {
         Text(stringResource(R.string.error_title), fontSize = 32.sp, color = Color.Red)
         Spacer(modifier = Modifier.height(16.dp))
-        Text(error, color = Color.Gray)
+        Text(receiverIssueText(issue), color = Color.Gray)
         Spacer(modifier = Modifier.height(32.dp))
         Button(onClick = onRetry, modifier = Modifier.initialFocus()) {
             Text(stringResource(R.string.action_retry), fontSize = 20.sp)
@@ -1841,6 +1966,12 @@ fun ErrorScreen(error: String, onRetry: () -> Unit, onDiagnostics: () -> Unit) {
             Text(stringResource(R.string.diagnostics_title), fontSize = 18.sp)
         }
     }
+}
+
+@Composable
+private fun receiverIssueText(issue: ReceiverIssue?): String {
+    val message = ReceiverIssueMessages.forScreen(issue)
+    return message.retryCount?.let { stringResource(message.resourceId, it) } ?: stringResource(message.resourceId)
 }
 
 /** Moves D-pad focus to this element when it first appears, so the primary action is one OK press away. */

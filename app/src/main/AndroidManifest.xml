@@ -34,7 +34,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Wakes the TV from standby or its screen saver when a cast starts (the same setting). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- REQUEST_INSTALL_PACKAGES, for the in-app updater, is in src/selfUpdate/AndroidManifest.xml. -->
+    <!-- In-app update permissions are included only by the standard flavor. -->
     <!--
         The receiver runs as a foreground service so casting survives the Home key: media playback,
         and a connected device (the phones casting here; CHANGE_WIFI_MULTICAST_STATE above is what
@@ -77,22 +77,25 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback|connectedDevice" />
 
-        <!-- Hands a downloaded update to Android's installer. -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.updates"
-            android:enabled="${selfUpdate}"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/update_paths" />
-        </provider>
+        <!-- Android TV vendors can stop the receiver process during standby. The user may grant
+             this special access to let Android rebind us afterward; the service never reads posts. -->
+        <service
+            android:name=".receiver.NotificationRevivalListener"
+            android:label="@string/notification_revival_access_label"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <receiver
             android:name=".receiver.BootReceiver"
+            android:directBootAware="true"
+            android:permission="android.permission.RECEIVE_BOOT_COMPLETED"
             android:exported="true">
             <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />

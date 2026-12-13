@@ -27,11 +27,18 @@
     <string name="advertising_only_detail">Discovery preview only — AirPlay streaming is not available yet.</string>
     <string name="connecting">Connecting…</string>
     <string name="connecting_from">Connecting to %1$s…</string>
+    <string name="connected_waiting_for_playback">Connected, waiting for playback</string>
     <string name="connected">Connected</string>
     <string name="connected_from">From: %1$s</string>
     <string name="streaming">Streaming</string>
     <string name="streaming_source">Source: %1$s</string>
     <string name="disconnected">Disconnected</string>
+    <string name="error_receiver_unknown">The receiver encountered a problem. Check the TV network connection and receiver settings, then try again.</string>
+    <string name="error_discovery_action">Local network discovery could not start. Check the TV network connection and try again.</string>
+    <string name="error_startup_timeout_action">Starting timed out. Check the TV network connection, then retry.</string>
+    <string name="error_retry_exhausted">Automatic restart failed after %1$d attempts. Check the TV network connection and receiver settings, then try again.</string>
+    <string name="disconnect_remote_action">The sender ended the connection. Start casting again from that device.</string>
+    <string name="disconnect_network_action">The network connection was interrupted. Check that both devices are online, then reconnect.</string>
     <string name="error_title">Error</string>
     <string name="settings">Settings</string>
 
@@ -366,4 +373,14 @@
     <string name="setting_confirm_note">The first time a device casts, it must be allowed on the TV, then cast again.</string>
     <string name="help_access_title">Who can cast</string>
     <string name="help_access">Choose in Settings → Connection → Casting verification:\n• Confirm: the first time a device casts, the TV asks whether to allow it; once allowed, cast again from the device.\n• PIN: the first time a device casts, enter the 4-digit PIN the TV shows.\n• Password: every device enters the password set in Settings.\nApps’ cast button (DLNA) can’t enter a PIN or password: with any of these, the TV asks the first time a phone casts from an app.\nUnder “Devices that have cast”, you can block a device, or remove them all.</string>
+
+    <!-- Optional permission used only to recover the receiver after standby; notification content is never read. -->
+    <string name="notification_revival_access_label">CastBay standby recovery</string>
+    <string name="setting_notification_revival">Standby recovery</string>
+    <string name="setting_notification_revival_note">Lets Android restart the receiver if the TV stops it during standby. Used only for recovery; CastBay never reads notification content. Does not affect casting when access is off.</string>
+    <string name="setting_notification_revival_open">Notification access settings</string>
+    <string name="setting_notification_revival_unavailable">Notification access settings are unavailable on this TV.</string>
+    <string name="web_photo_receiving">Receiving photo</string>
+    <string name="web_photo_from">From %1$s</string>
+    <string name="web_photo_cancel_hint">Press Back to cancel</string>
 </resources>

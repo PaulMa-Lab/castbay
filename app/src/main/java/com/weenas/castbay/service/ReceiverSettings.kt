@@ -1,6 +1,7 @@
 package com.weenas.castbay.service
 
 import android.content.Context
+import com.weenas.castbay.BuildConfig
 
 data class ReceiverSettings(
     /** The name the user chose; senders see [advertisedName]. */
@@ -116,12 +117,13 @@ data class ReceiverSettings(
         const val LANGUAGE_ZH = "zh"
         const val LANGUAGE_ZH_TW = "zh-TW"
         const val LANGUAGE_EN = "en"
+        const val LANGUAGE_JA = "ja"
         /**
          * The languages offered in Settings, as BCP 47 tags, each with its values-* folder
          * (values-pt-rBR for "pt-BR"). A translation from Weblate is added here once it is
          * mostly done; until then the system language still picks it up.
          */
-        val LANGUAGES = listOf(LANGUAGE_SYSTEM, LANGUAGE_ZH, LANGUAGE_ZH_TW, LANGUAGE_EN)
+        val LANGUAGES = listOf(LANGUAGE_SYSTEM, LANGUAGE_ZH, LANGUAGE_ZH_TW, LANGUAGE_EN, LANGUAGE_JA)
         const val RESOLUTION_AUTO = "Auto"
         const val RESOLUTION_UHD_TEST = "2160p-test"
         const val FRAME_RATE_AUTO = "Auto"
@@ -157,16 +159,17 @@ data class ReceiverSettings(
 }
 
 class ReceiverSettingsStore(context: Context) {
-    private val preferences = context.applicationContext
+    private val appContext = context.applicationContext
+    private val preferences = appContext
         .getSharedPreferences("receiver_settings", Context.MODE_PRIVATE)
 
-    private val tvName = DeviceName.tvName(context.applicationContext)
+    private val tvName = DeviceName.tvName(appContext)
 
     // A cover turning all the time is extra work for a weak device: off until the person turns it on.
-    private val lowMemory = context.applicationContext.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
+    private val lowMemory = appContext.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
 
     fun load() = ReceiverSettings(
-        deviceName = preferences.getString("device_name", DeviceName.BRAND).orEmpty().ifBlank { DeviceName.BRAND },
+        deviceName = loadDeviceName(),
         appendTvName = preferences.getBoolean("append_tv_name", true),
         tvName = tvName,
         // Values from older versions (e.g. "4K") fall back to Auto.
@@ -199,6 +202,28 @@ class ReceiverSettingsStore(context: Context) {
         screenSaver = preferences.getString("screen_saver", null)
             ?.takeIf { it in ReceiverSettings.SCREEN_SAVERS } ?: ReceiverSettings.SCREEN_SAVER_BURN_IN
     )
+
+    private fun loadDeviceName(): String = synchronized(preferences) {
+        if (preferences.contains("device_name")) {
+            preferences.getString("device_name", null).orEmpty().ifBlank { DeviceName.BRAND }
+        } else {
+            val hasOtherPreferences = preferences.all.isNotEmpty()
+            if (DeviceName.shouldInitializeName(
+                    hasStoredName = false,
+                    hasOtherPreferences = hasOtherPreferences,
+                    freshInstall = DeviceName.isFreshInstall(appContext)
+                )
+            ) {
+                val initialName = DeviceName.initialName(DeviceName.systemLocale(), BuildConfig.DEBUG)
+                // Persist before any receiver starts so the UI and all discovery protocols read the
+                // same value from their first run. Existing installs are deliberately left untouched.
+                preferences.edit().putString("device_name", initialName).commit()
+                initialName
+            } else {
+                DeviceName.BRAND
+            }
+        }
+    }
 
     /** Before the access setting: a password switch, and before that a saved password alone. */
     private fun legacyAccess(): String {

@@ -8,6 +8,7 @@ import androidx.lifecycle.*
 import com.weenas.castbay.service.AirPlayConnectionState
 import com.weenas.castbay.service.AirPlayManager
 import com.weenas.castbay.service.StreamInfo
+import com.weenas.castbay.service.ReceiverIssue
 import com.weenas.castbay.service.UpdateInstall
 import com.weenas.castbay.service.UpdateInstaller
 import com.weenas.castbay.BuildConfig
@@ -27,7 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 data class AirPlayUiState(
     val connectionState: AirPlayConnectionState = AirPlayConnectionState.Idle,
     val streamInfo: StreamInfo = StreamInfo(),
-    val errorMessage: String? = null
+    val receiverIssue: ReceiverIssue? = null
 )
 
 class AirPlayViewModel(application: Application) : AndroidViewModel(application) {
@@ -53,6 +54,9 @@ class AirPlayViewModel(application: Application) : AndroidViewModel(application)
     /** Whether a paired browser is waiting for TV-side confirmation before sending an offer. */
     val browserCastRequest get() = manager.browserCastRequest
     fun answerBrowserCastRequest(allow: Boolean) = manager.answerBrowserCastRequest(allow)
+    val browserPhotoTransferState get() = manager.browserPhotoTransferState
+    fun dismissBrowserPhoto() = manager.dismissBrowserPhoto()
+    fun cancelBrowserPhotoTransfer() = manager.cancelBrowserPhotoTransfer()
 
     /** Puts the PIN away; the device gets a new one when it tries again. */
     fun dismissPairingPin() = manager.hidePairingPin()
@@ -86,8 +90,8 @@ class AirPlayViewModel(application: Application) : AndroidViewModel(application)
     private val _navigateBack = MutableStateFlow(false)
     val navigateBack: StateFlow<Boolean> = _navigateBack.asStateFlow()
 
-    private val stateCallback: (AirPlayConnectionState, StreamInfo, String?) -> Unit = { state, streamInfo, error ->
-        _state.value = AirPlayUiState(state, streamInfo, error)
+    private val stateCallback: (AirPlayConnectionState, StreamInfo, ReceiverIssue?) -> Unit = { state, streamInfo, issue ->
+        _state.value = AirPlayUiState(state, streamInfo, issue)
     }
 
     private val startHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -126,6 +130,7 @@ class AirPlayViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun startServer() {
+        manager.resetAutomaticRetryCount()
         // A phone is the sender, not the receiver: the receiver never starts on one.
         if (DeviceType.isPhone(getApplication())) {
             Diagnostics.record("app", "Not starting the receiver: this is a phone")
@@ -245,11 +250,11 @@ class AirPlayViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** Downloads [update] and opens Android's installer on it; the person confirms there. */
+    /** Downloads [update] and submits it to Android's package installer. */
     fun installUpdate() {
         val target = _update.value ?: return
         if (!BuildConfig.SELF_UPDATE) return
-        if (_updateInstall.value is UpdateInstall.Downloading) return
+        if (_updateInstall.value is UpdateInstall.Downloading || _updateInstall.value is UpdateInstall.Installing) return
         _updateInstall.value = UpdateInstall.Downloading(null)
         kotlin.concurrent.thread(name = "CastBay-update-download") {
             val file = try {
