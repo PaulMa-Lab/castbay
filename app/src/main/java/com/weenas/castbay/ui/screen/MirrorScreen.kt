@@ -703,7 +703,7 @@ private fun NetworkHomeAction(viewModel: AirPlayViewModel) {
         },
         label = label,
         focusedScale = 1.06f,
-        focusShape = RoundedCornerShape(16.dp),
+        focusShape = RoundedCornerShape(50),
         focusBorderColor = Color.Transparent,
         modifier = Modifier
             .height(44.dp)
@@ -713,9 +713,10 @@ private fun NetworkHomeAction(viewModel: AirPlayViewModel) {
         val contentColor = if (focused) APPLE_FOCUS_CONTENT else Color.White.copy(alpha = 0.92f)
         Row(
             Modifier
-                .clip(RoundedCornerShape(16.dp))
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(50))
                 .background(if (focused) APPLE_FOCUS_SURFACE else Color.Transparent)
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -816,7 +817,7 @@ private fun HomeAction(
             onClick = onClick,
             label = label,
             focusedScale = 1.06f,
-            focusShape = RoundedCornerShape(16.dp),
+            focusShape = RoundedCornerShape(50),
             focusBorderColor = Color.Transparent,
             modifier = modifier
                 .height(44.dp)
@@ -827,7 +828,8 @@ private fun HomeAction(
             val contentColor = if (focused) APPLE_FOCUS_CONTENT else Color.White.copy(alpha = 0.92f)
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
                     .background(surfaceColor)
                     .padding(horizontal = if (focused) 16.dp else 15.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (focused) 10.dp else 0.dp),
@@ -842,6 +844,38 @@ private fun HomeAction(
                 Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(9.dp)
                     .clip(CircleShape).background(BADGE_COLOR)
             )
+        }
+    }
+}
+
+@Composable
+private fun HomeButtons(viewModel: AirPlayViewModel, focusFirst: Boolean = true) {
+    val focused = viewModel.homeFocus
+    val update by viewModel.update.collectAsState()
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = com.weenas.castbay.ui.theme.Palette.Glass,
+        border = BorderStroke(1.dp, com.weenas.castbay.ui.theme.Palette.Hairline),
+    ) {
+        CompositionLocalProvider(LocalHomeButtonMinWidth provides 112.dp) {
+            FlowRow(
+                modifier = Modifier.padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                HomeButton(
+                    stringResource(R.string.settings),
+                    if (focusFirst && focused == "settings") Modifier.initialFocus() else Modifier,
+                    inCapsule = true,
+                    onClick = { viewModel.navigateToSettings() }
+                )
+                HomeButton(
+                    stringResource(R.string.help),
+                    if (focusFirst && focused == "help") Modifier.initialFocus() else Modifier,
+                    inCapsule = true,
+                    onClick = { viewModel.navigateToHelp() }
+                )
+            }
         }
     }
 }
@@ -902,30 +936,47 @@ fun HomeButton(
     text: String,
     modifier: Modifier = Modifier,
     muted: Boolean = false,
+    inCapsule: Boolean = false,
     /** A dot at the top right, e.g. on About when a newer version is out. */
     badge: Boolean = false,
     onClick: () -> Unit
 ) {
-    // Read from the focus state itself: a screen that focuses the button as it opens does so
-    // before an interaction-source collector starts, and the outline was missing.
-    var focused by remember { mutableStateOf(false) }
-    Button(
+    com.weenas.castbay.ui.components.Pressable(
         onClick = onClick,
-        // Muted: grey, e.g. a switch that is off.
-        colors = if (muted) ButtonDefaults.buttonColors(containerColor = Color(0xFF4A4A52), contentColor = Color(0xFFDDDDDD))
-        else ButtonDefaults.buttonColors(),
-        border = if (focused) BorderStroke(3.dp, Color.White) else null,
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-        modifier = modifier
-            .onFocusChanged { focused = it.hasFocus }
-            .widthIn(min = LocalHomeButtonMinWidth.current)
-            .then(if (badge) Modifier.drawWithContent {
-                drawContent()
-                val radius = 6.dp.toPx()
-                drawCircle(BADGE_COLOR, radius, androidx.compose.ui.geometry.Offset(size.width - radius * 2.4f, radius * 2.4f))
-            } else Modifier)
-    ) {
-        Text(text, fontSize = 20.sp)
+        modifier = modifier,
+        focusedScale = 1.06f,
+    ) { state ->
+        val bg = when {
+            state.focused -> com.weenas.castbay.ui.theme.Palette.Focus
+            inCapsule -> Color.Transparent
+            muted -> com.weenas.castbay.ui.theme.Palette.Fill
+            else -> com.weenas.castbay.ui.theme.Palette.FillStrong
+        }
+        val fg = when {
+            state.focused -> com.weenas.castbay.ui.theme.Palette.OnFocus
+            muted -> com.weenas.castbay.ui.theme.Palette.SecondaryLabel
+            else -> com.weenas.castbay.ui.theme.Palette.Label
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .height(44.dp)
+                .widthIn(min = LocalHomeButtonMinWidth.current)
+                .clip(RoundedCornerShape(50))
+                .background(bg)
+                .then(if (badge) Modifier.drawWithContent {
+                    drawContent()
+                    val radius = 5.dp.toPx()
+                    drawCircle(BADGE_COLOR, radius, androidx.compose.ui.geometry.Offset(size.width - radius * 2.4f, radius * 2.4f))
+                } else Modifier)
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+        ) {
+            Text(
+                text = text,
+                style = com.weenas.castbay.ui.theme.Type.Headline,
+                color = fg,
+            )
+        }
     }
 }
 
@@ -1508,7 +1559,7 @@ private fun Modifier.lyricMarquee(): Modifier = basicMarquee(
     velocity = 90.dp
 )
 /** A lighter tint of the app's purple, bright enough on dark backdrops (progress, the focus glow). */
-private val MUSIC_ACCENT = Color(0xFFA48BF5)
+private val MUSIC_ACCENT = com.weenas.castbay.ui.theme.Palette.Blue
 /**
  * Secondary text on the music screen: translucent white rather than grey, so it keeps its
  * contrast and picks up the tint of the cover's backdrop, as in Apple Music.
