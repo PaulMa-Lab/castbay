@@ -451,14 +451,13 @@ fun <T> ChoiceSetting(
     }
 }
 
-private enum class DeviceNameOption(val labelRes: Int) {
-    BRAND(R.string.device_name_brand),
-    LIVING_ROOM(R.string.device_name_living_room),
-    MASTER_BEDROOM(R.string.device_name_master_bedroom),
-    SECOND_BEDROOM(R.string.device_name_second_bedroom),
-    STUDY(R.string.device_name_study),
-    OUTDOOR(R.string.device_name_outdoor),
-    CUSTOM(R.string.device_name_custom),
+private enum class DeviceNameOption(val key: String?, val labelRes: Int) {
+    BRAND(com.weenas.castbay.service.DeviceName.PRESET_BRAND, R.string.device_name_brand),
+    LIVING_ROOM(com.weenas.castbay.service.DeviceName.PRESET_LIVING_ROOM, R.string.device_name_living_room),
+    BEDROOM(com.weenas.castbay.service.DeviceName.PRESET_BEDROOM, R.string.device_name_bedroom),
+    STUDY(com.weenas.castbay.service.DeviceName.PRESET_STUDY, R.string.device_name_study),
+    OUTDOOR(com.weenas.castbay.service.DeviceName.PRESET_OUTDOOR, R.string.device_name_outdoor),
+    CUSTOM(null, R.string.device_name_custom),
 }
 
 @Composable
@@ -469,15 +468,7 @@ fun DeviceNameSetting(
     onPresetSelected: (String) -> Unit,
     onCustomSaved: (String) -> Unit
 ) {
-    val presetLabels = mapOf(
-        DeviceNameOption.BRAND to stringResource(R.string.device_name_brand),
-        DeviceNameOption.LIVING_ROOM to stringResource(R.string.device_name_living_room),
-        DeviceNameOption.MASTER_BEDROOM to stringResource(R.string.device_name_master_bedroom),
-        DeviceNameOption.SECOND_BEDROOM to stringResource(R.string.device_name_second_bedroom),
-        DeviceNameOption.STUDY to stringResource(R.string.device_name_study),
-        DeviceNameOption.OUTDOOR to stringResource(R.string.device_name_outdoor),
-    )
-    val selectedOption = presetLabels.entries.firstOrNull { it.value == deviceName }?.key
+    val selectedOption = DeviceNameOption.entries.firstOrNull { it.key == deviceName }
         ?: DeviceNameOption.CUSTOM
     var showCustomDialog by remember { mutableStateOf(false) }
 
@@ -487,11 +478,13 @@ fun DeviceNameSetting(
                 value = selectedOption,
                 choices = DeviceNameOption.entries,
                 display = { stringResource(it.labelRes) },
+                compact = true,
                 onSelected = { option ->
-                    if (option == DeviceNameOption.CUSTOM) {
+                    val key = option.key
+                    if (key == null) {
                         showCustomDialog = true
                     } else {
-                        presetLabels[option]?.let(onPresetSelected)
+                        onPresetSelected(key)
                     }
                 }
             )
