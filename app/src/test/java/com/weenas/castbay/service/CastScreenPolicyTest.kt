@@ -6,6 +6,26 @@ import org.junit.Test
 
 class CastScreenPolicyTest {
     @Test
+    fun immersiveOnlyWhileShowingAnActiveMirror() {
+        val live = AirPlayConnectionState.Streaming
+        val mirror = StreamInfo(isMirroring = true)
+        assertTrue(CastScreenPolicy.immersiveMirror("mirror", live, mirror))
+        for (state in AirPlayConnectionState.entries.filter { it != live }) {
+            assertFalse(CastScreenPolicy.immersiveMirror("mirror", state, mirror))
+        }
+        for (screen in listOf("settings", "help", "about", "diagnostics")) {
+            assertFalse(CastScreenPolicy.immersiveMirror(screen, live, mirror))
+        }
+        val otherStreams = listOf(
+            StreamInfo(), StreamInfo(isAudioOnly = true), StreamInfo(isVideoPlayback = true),
+            mirror.copy(isVideoPlayback = true), mirror.copy(isAudioOnly = true)
+        )
+        for (stream in otherStreams) {
+            assertFalse(CastScreenPolicy.immersiveMirror("mirror", live, stream))
+        }
+    }
+
+    @Test
     fun dlnaVideoOpensWhenTheTvIsAsleepEvenWhenOpenWhenCastingIsOff() {
         val video = StreamInfo(isVideoPlayback = true, isDlna = true)
 

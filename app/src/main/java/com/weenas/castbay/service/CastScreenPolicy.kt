@@ -2,6 +2,10 @@ package com.weenas.castbay.service
 
 /** Decides when a cast should bring CastBay to the screen. */
 internal object CastScreenPolicy {
+    fun immersiveMirror(screen: String, state: AirPlayConnectionState, stream: StreamInfo): Boolean =
+        screen == "mirror" && state == AirPlayConnectionState.Streaming &&
+            stream.isMirroring && !stream.isAudioOnly && !stream.isVideoPlayback
+
     fun isPicture(stream: StreamInfo): Boolean = stream.isMirroring || stream.isVideoPlayback
 
     fun isCast(stream: StreamInfo): Boolean = isPicture(stream) || stream.isAudioOnly
