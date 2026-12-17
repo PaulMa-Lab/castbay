@@ -4,8 +4,10 @@ import android.content.Context
 import com.weenas.castbay.BuildConfig
 
 data class ReceiverSettings(
-    /** The name the user chose; senders see [advertisedName]. */
-    val deviceName: String = DeviceName.BRAND,
+    /** The name key (or custom name) the user chose; senders see [advertisedName]. */
+    val deviceName: String = DeviceName.PRESET_BRAND,
+    /** Last custom device name entered by the user, preserved across preset switches. */
+    val customDeviceName: String = "",
     /** Add the TV's own name after [deviceName], so several TVs on one network tell apart. */
     val appendTvName: Boolean = true,
     /** The TV's device name (or model), read from the system on load; not stored. */
@@ -93,7 +95,10 @@ data class ReceiverSettings(
      */
     /** The name senders list this TV under. */
     val advertisedName: String
-        get() = DeviceName.compose(deviceName, if (appendTvName) tvName else "")
+        get() = DeviceName.compose(
+            DeviceName.resolveName(deviceName, DeviceName.localeForLanguage(language)),
+            if (appendTvName) tvName else ""
+        )
 
     fun needsRestartComparedTo(previous: ReceiverSettings): Boolean =
         withoutLiveSettings() != previous.withoutLiveSettings()
@@ -180,6 +185,7 @@ class ReceiverSettingsStore(context: Context) {
 
     fun load() = ReceiverSettings(
         deviceName = loadDeviceName(),
+        customDeviceName = preferences.getString("custom_device_name", null).orEmpty().trim().take(DeviceName.MAX_CUSTOM_LENGTH),
         appendTvName = preferences.getBoolean("append_tv_name", true),
         tvName = tvName,
         // Values from older versions (e.g. "4K") fall back to Auto.
@@ -215,7 +221,12 @@ class ReceiverSettingsStore(context: Context) {
 
     private fun loadDeviceName(): String = synchronized(preferences) {
         if (preferences.contains("device_name")) {
-            preferences.getString("device_name", null).orEmpty().ifBlank { DeviceName.BRAND }
+            val raw = preferences.getString("device_name", null).orEmpty()
+            val migrated = DeviceName.migrateToKey(raw)
+            if (migrated != raw) {
+                preferences.edit().putString("device_name", migrated).apply()
+            }
+            migrated
         } else {
             val hasOtherPreferences = preferences.all.isNotEmpty()
             if (DeviceName.shouldInitializeName(
@@ -224,14 +235,11 @@ class ReceiverSettingsStore(context: Context) {
                     freshInstall = DeviceName.isFreshInstall(appContext)
                 )
             ) {
-                val initialName = DeviceName.initialName(DeviceName.systemLocale(), BuildConfig.DEBUG)
                 // Persist before any receiver starts so the UI and all discovery protocols read the
-                // same value from their first run. Existing installs are deliberately left untouched.
-                preferences.edit().putString("device_name", initialName).commit()
-                initialName
-            } else {
-                DeviceName.BRAND
+                // same value from their first run.
+                preferences.edit().putString("device_name", DeviceName.PRESET_BRAND).commit()
             }
+            DeviceName.PRESET_BRAND
         }
     }
 
@@ -244,7 +252,8 @@ class ReceiverSettingsStore(context: Context) {
 
     fun save(settings: ReceiverSettings) {
         preferences.edit()
-            .putString("device_name", settings.deviceName.trim().ifBlank { DeviceName.BRAND })
+            .putString("device_name", settings.deviceName.trim().ifBlank { DeviceName.PRESET_BRAND })
+            .putString("custom_device_name", settings.customDeviceName.trim().take(DeviceName.MAX_CUSTOM_LENGTH))
             .putBoolean("append_tv_name", settings.appendTvName)
             .putString("resolution", settings.resolution)
             .putString("frame_rate", settings.frameRate)

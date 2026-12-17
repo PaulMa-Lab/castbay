@@ -96,7 +96,7 @@
     <string name="setting_check_updates">检查更新</string>
     <string name="setting_test_versions">接收测试版本</string>
     <string name="setting_test_versions_note">有测试版本（标注 beta）发布时也会提示更新，用来帮忙验证修复。测试版可能不够稳定，下一个正式版会替换它。会向 GitHub 查询，不会发送这台电视的任何信息。</string>
-    <string name="setting_check_updates_note">每六小时最多向 castbay.weenas.com（或 GitHub）查询一次最新版本号，不会发送这台电视的任何信息。</string>
+    <string name="setting_check_updates_note">每天最多向 castbay.weenas.com（或 GitHub）查询一次最新版本号，不会发送这台电视的任何信息。</string>
     <string name="setting_start_on_boot">开机自启</string>
     <string name="setting_start_on_boot_note">开启后，电视开机后不用打开映湾投屏就能投屏。关闭后，只有打开映湾投屏时才会开始接收。</string>
     <string name="setting_error_reports">自动发送错误报告</string>
@@ -132,6 +132,16 @@
     <string name="section_playback">播放</string>
     <string name="section_playback_note">立即生效。投屏时按遥控器的下键或菜单键也可以修改。</string>
     <string name="setting_device_name">设备名称</string>
+    <string name="device_name_brand">映湾投屏</string>
+    <string name="device_name_living_room">客厅</string>
+    <string name="device_name_bedroom">卧室</string>
+    <string name="device_name_study">书房</string>
+    <string name="device_name_outdoor">户外</string>
+    <string name="device_name_custom">自定义</string>
+    <string name="setting_device_name_custom_value">自定义：%1$s</string>
+    <string name="setting_device_name_custom_hint">输入设备名称（最多 16 字）</string>
+    <string name="setting_device_name_cancel">取消</string>
+    <string name="setting_device_name_confirm">确认</string>
     <string name="setting_resolution">最高分辨率</string>
     <string name="resolution_2160p_test">2160p（实验，限 30 帧/秒）</string>
     <string name="setting_frame_rate">最大帧率</string>
