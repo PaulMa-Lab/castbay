@@ -10,8 +10,13 @@ import android.os.SystemClock
 import android.view.FrameMetrics
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewTreeObserver
 import android.view.Window
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.io.Closeable
+import com.weenas.castbay.service.CastScreenPolicy
 import com.weenas.castbay.util.DeviceType
 import com.weenas.castbay.util.Diagnostics
 import androidx.activity.ComponentActivity
@@ -194,7 +199,7 @@ class MainActivity : ComponentActivity() {
             }
             CompositionLocalProvider(LocalBackgroundImage provides backgroundImageState.value) {
                 CastBayTheme {
-                    timedComposition("screens.root") { Screens() }
+                    timedComposition("screens.root") { Screens(window) }
                 }
             }
         }
@@ -262,7 +267,7 @@ private class FrameMetricsLogger(private val window: Window) : Closeable {
 }
 
 @Composable
-private fun Screens() {
+private fun Screens(window: Window) {
     // A phone is the sender, not the receiver: it gets an explanation, not the home screen.
     if (DeviceType.isPhone(LocalContext.current)) {
         PhoneNotSupportedScreen()
@@ -297,6 +302,9 @@ private fun Screens() {
     // Only on the transition: opening Settings during a cast still works.
     val state by viewModel.state.collectAsState()
     val streaming = state.connectionState == com.weenas.castbay.service.AirPlayConnectionState.Streaming
+    if (CastScreenPolicy.immersiveMirror(currentScreen, state.connectionState, state.streamInfo)) {
+        ImmersiveMirror(window)
+    }
     LaunchedEffect(streaming) {
         if (streaming) currentScreen = "mirror"
     }
@@ -367,3 +375,29 @@ private val MEDIA_KEYS = setOf(
     KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_REWIND,
     KeyEvent.KEYCODE_MEDIA_RECORD, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
 )
+
+/** Hide Android chrome for the mirror only. Leave transient swipe gestures to the OS. */
+@Composable
+private fun ImmersiveMirror(window: Window) {
+    DisposableEffect(window) {
+        val decor = window.decorView
+        val controller = WindowCompat.getInsetsController(window, decor)
+        val bars = WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars()
+        val previousBehavior = controller.systemBarsBehavior
+        fun enter() {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(bars)
+        }
+        val focus = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
+            if (focused) enter()
+        }
+        decor.viewTreeObserver.addOnWindowFocusChangeListener(focus)
+        enter()
+        onDispose {
+            val observer = decor.viewTreeObserver
+            if (observer.isAlive) observer.removeOnWindowFocusChangeListener(focus)
+            controller.systemBarsBehavior = previousBehavior
+            controller.show(bars)
+        }
+    }
+}
