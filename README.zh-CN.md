@@ -1,3 +1,9 @@
+# MacCast for CastBay · 映湾投屏
+
+本实验分支由 PaulMa-Lab 独立维护。Android 接收、播放和 AirPlay 功能来自 [weenas 与贡献者开发的映湾投屏](https://github.com/weenas/castbay)。本分支新增电视端主动投屏入口和无头 Mac 助手。请看[安装说明、限制与致谢](maccast/README.md)。下方原项目下载不包含 MacCast。
+
+---
+
 <p align="right"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
 <p align="center">

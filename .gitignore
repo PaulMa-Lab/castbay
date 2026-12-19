@@ -55,3 +55,13 @@ web/.astro/
 
 # Built by tools/build-openssl.sh
 third_party/openssl-android/
+
+# MacCast local builds and pairing data
+/maccast/out/
+/maccast/__pycache__/
+/app/src/main/assets/maccast/
+*.der
+*.key
+*.crt
+*.pem
+*.p12

@@ -21,7 +21,7 @@ android {
     buildToolsVersion = "36.1.0"
 
     defaultConfig {
-        applicationId = "com.weenas.castbay"
+        applicationId = "com.weenas.castbay.maccast"
         minSdk = 23
         targetSdk = 35
         // Changed only for a release. versionName follows semantic versioning: the middle
@@ -104,7 +104,7 @@ android {
     productFlavors {
         create("standard") {
             dimension = "distribution"
-            buildConfigField("boolean", "SELF_UPDATE", "true")
+            buildConfigField("boolean", "SELF_UPDATE", "false")
         }
         create("fdroid") {
             dimension = "distribution"

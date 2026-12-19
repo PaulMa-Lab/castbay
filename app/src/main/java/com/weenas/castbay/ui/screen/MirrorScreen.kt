@@ -449,6 +449,8 @@ fun DiscoveringScreen(viewModel: AirPlayViewModel, issue: ReceiverIssue? = null)
             fontSize = 16.sp,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
+        val macSettings by viewModel.settings.collectAsState()
+        MacRequestButton(macSettings.advertisedName)
         if (issue != null) {
             Spacer(modifier = Modifier.height(16.dp))
             Text(receiverIssueText(issue), color = Color(0xFFFFB4AB), fontSize = 18.sp)
@@ -536,7 +538,7 @@ private fun HomeScreen(viewModel: AirPlayViewModel, showNotice: Boolean = true, 
                     ) {
                         Column(
                             modifier = Modifier
-                                .then(if (consentNeedsScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                                .then(if (!consentVisible || consentNeedsScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                                 .offset(y = if (consentVisible && !consentNeedsScroll) 12.dp else 0.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {

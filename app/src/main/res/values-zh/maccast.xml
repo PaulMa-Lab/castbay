@@ -1,0 +1,27 @@
+<resources>
+    <string name="maccast_paired">配对完成，点击 Mac mini 开始投屏</string>
+    <string name="maccast_accepted">已请求投屏，请保持映湾在前台</string>
+    <string name="maccast_timeout">未收到画面，请检查 Mac 的显示器设置和投屏权限</string>
+    <string name="maccast_already">Mac 已在投屏，请检查接收端画面</string>
+    <string name="maccast_busy">Mac 正在处理，请稍后再试</string>
+    <string name="maccast_locked">请先在 Mac 上登录并解锁</string>
+    <string name="maccast_other">Mac 正在向其他屏幕投屏</string>
+    <string name="maccast_auth">请在 Mac 上重新生成配对码</string>
+    <string name="maccast_expired">配对码无效或已过期，请在 Mac 上重新生成</string>
+    <string name="maccast_target">Mac 没找到当前接收器，请检查名称和网络</string>
+    <string name="maccast_check">请检查 Mac 助手和 MacCast 权限</string>
+    <string name="maccast_cert">无法验证 Mac 证书，请检查设备时间和版本</string>
+    <string name="maccast_storage">安全存储不可用，请重新配对</string>
+    <string name="maccast_failed">连接失败，请检查 Mac 助手和两台设备的局域网地址</string>
+    <string name="maccast_sending">正在请求…</string>
+    <string name="maccast_cast">Mac mini · 主动投屏</string>
+    <string name="maccast_pair_title">配对 Mac mini</string>
+    <string name="maccast_rename">请设设备名为 MacCast TV，关闭「名称后附加电视名称」</string>
+    <string name="maccast_manage">管理</string>
+    <string name="maccast_details">输入 Mac 上「MacCast Pair」显示的 6 位数字。配对后，点击 Mac mini 即可请求显示它的桌面。</string>
+    <string name="maccast_code">配对码</string>
+    <string name="maccast_pair">配对</string>
+    <string name="maccast_removed">本机已解除配对</string>
+    <string name="maccast_remove">解除配对</string>
+    <string name="maccast_cancel">取消</string>
+</resources>

@@ -1,3 +1,9 @@
+# MacCast for CastBay · 映湾投屏
+
+An independent experimental fork by PaulMa-Lab. The Android receiver, playback and AirPlay support come from [CastBay by weenas and contributors](https://github.com/weenas/castbay). This branch adds a TV-side request button and a Mac helper for headless Macs. [Setup, limitations and credits](maccast/README.md). The upstream downloads below do not include MacCast.
+
+---
+
 <p align="right"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
 <p align="center">

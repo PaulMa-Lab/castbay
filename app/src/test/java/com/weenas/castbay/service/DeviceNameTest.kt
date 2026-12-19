@@ -111,8 +111,17 @@ class DeviceNameTest {
     }
 
     @Test
+    fun macCastTargetStaysExactWhenTvSuffixIsOff() {
+        for (language in ReceiverSettings.LANGUAGES) {
+            val settings = ReceiverSettings(deviceName = "MacCast TV", tvName = "BRAVIA", language = language)
+            assertEquals("MacCast TV (BRAVIA)", settings.advertisedName)
+            assertEquals("MacCast TV", settings.copy(appendTvName = false).advertisedName)
+        }
+    }
+
+    @Test
     fun settingsAdvertiseTheComposedName() {
-        val settings = ReceiverSettings(tvName = "BRAVIA")
+        val settings = ReceiverSettings(tvName = "BRAVIA", language = ReceiverSettings.LANGUAGE_EN)
         assertEquals("${DeviceName.BRAND} (BRAVIA)", settings.advertisedName)
         assertEquals(DeviceName.BRAND, settings.copy(appendTvName = false).advertisedName)
         assertTrue(settings.copy(appendTvName = false).needsRestartComparedTo(settings))
