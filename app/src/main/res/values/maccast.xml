@@ -1,5 +1,5 @@
 <resources>
-  <string name="maccast_paired">Paired. Select the Mac to mirror.</string>
+  <string name="maccast_paired">Paired. Starting mirroring…</string>
   <string name="maccast_accepted">Request sent. Keep CastBay open.</string>
   <string name="maccast_timeout">No picture yet. Check Mac display settings and permissions.</string>
   <string name="maccast_already">Mac already mirroring. Check the receiver.</string>
@@ -16,13 +16,14 @@
   <string name="maccast_sending">Requesting…</string>
   <string name="maccast_pair_title">Pair Mac</string>
   <string name="maccast_manage">Manage</string>
-  <string name="maccast_details">Check that the Mac shows ID %1$s before entering its six-digit code. This TV can then request the entire unlocked desktop.</string>
+  <string name="maccast_details">Check that the Mac shows ID %1$s before entering its six-digit code. Mirroring starts immediately and shares the entire unlocked desktop.</string>
   <string name="maccast_code">Pairing code</string>
-  <string name="maccast_pair">Pair</string>
+  <string name="maccast_pair">Pair and mirror</string>
   <string name="maccast_removed">Local pairing removed</string>
   <string name="maccast_remove">Unpair</string>
   <string name="maccast_cancel">Cancel</string>
   <string name="maccast_choose">Choose Mac (%1$d)</string>
   <string name="maccast_search">Open MacCast on the same LAN, allow local network access, then refresh.</string>
   <string name="maccast_refresh">Refresh</string>
+  <string name="maccast_retry">Paired. Select the Mac to retry mirroring.</string>
 </resources>

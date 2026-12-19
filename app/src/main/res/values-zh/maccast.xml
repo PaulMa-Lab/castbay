@@ -1,5 +1,5 @@
 <resources>
-  <string name="maccast_paired">配对完成，点 Mac 名称开始投屏</string>
+  <string name="maccast_paired">配对成功，正在发起投屏…</string>
   <string name="maccast_accepted">已请求投屏，请保持映湾在前台</string>
   <string name="maccast_timeout">未收到画面，请检查 Mac 的显示器设置和投屏权限</string>
   <string name="maccast_already">Mac 已在投屏，请检查接收端画面</string>
@@ -16,13 +16,14 @@
   <string name="maccast_sending">正在请求…</string>
   <string name="maccast_pair_title">配对 Mac</string>
   <string name="maccast_manage">管理</string>
-  <string name="maccast_details">请核对 Mac 窗口中的设备标识为 %1$s，再输入六位配对码。配对后，电视可请求查看已解锁的完整桌面。</string>
+  <string name="maccast_details">请核对 Mac 窗口中的设备标识为 %1$s，再输入六位配对码。配对后立即投屏，电视将显示已解锁的完整桌面。</string>
   <string name="maccast_code">配对码</string>
-  <string name="maccast_pair">配对</string>
+  <string name="maccast_pair">配对并投屏</string>
   <string name="maccast_removed">本机已解除配对</string>
   <string name="maccast_remove">解除配对</string>
   <string name="maccast_cancel">取消</string>
   <string name="maccast_choose">选择 Mac（%1$d）</string>
   <string name="maccast_search">请在同一局域网打开 MacCast，允许本地网络访问，稍等几秒或刷新。</string>
   <string name="maccast_refresh">刷新</string>
+  <string name="maccast_retry">已配对，投屏连接失败。请点 Mac 名称重试。</string>
 </resources>

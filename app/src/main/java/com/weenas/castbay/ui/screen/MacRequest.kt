@@ -64,10 +64,19 @@ internal fun MacRequestButton(receiver: String) {
         busy = true
         note = ""
         scope.launch {
+            var justPaired = false
             try {
-                val result = withContext(Dispatchers.IO) { send(mac,receiver,pin) }
+                val result = requestMirror(pin, { credential ->
+                    withContext(Dispatchers.IO) { send(mac, receiver, credential) }
+                }) {
+                    justPaired = true
+                    paired = true
+                    code = ""
+                    dialog = false
+                    picker = false
+                    note = context.getString(R.string.maccast_paired)
+                }
                 when (result) {
-                    "PAIRED" -> { paired=true; code=""; dialog=false; picker=false; note=context.getString(R.string.maccast_paired) }
                     "ACCEPTED" -> { note=context.getString(R.string.maccast_accepted); delay(16000); note=context.getString(R.string.maccast_timeout) }
                     "ALREADY" -> note=context.getString(R.string.maccast_already)
                     "BUSY" -> note=context.getString(R.string.maccast_busy)
@@ -81,7 +90,7 @@ internal fun MacRequestButton(receiver: String) {
             } catch (e: CancellationException) { throw e }
             catch (_: javax.net.ssl.SSLException) { note=context.getString(R.string.maccast_cert) }
             catch (_: java.security.GeneralSecurityException) { note=context.getString(R.string.maccast_storage) }
-            catch (_: Exception) { note=context.getString(R.string.maccast_failed) }
+            catch (_: Exception) { note=context.getString(if (justPaired) R.string.maccast_retry else R.string.maccast_failed) }
             finally { busy=false }
         }
     }
