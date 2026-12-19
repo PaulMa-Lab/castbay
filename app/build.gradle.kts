@@ -21,7 +21,7 @@ android {
     buildToolsVersion = "36.1.0"
 
     defaultConfig {
-        applicationId = "com.weenas.castbay.maccast"
+        applicationId = "com.weenas.castbay.maccast.connect"
         minSdk = 23
         targetSdk = 35
         // Changed only for a release. versionName follows semantic versioning: the middle

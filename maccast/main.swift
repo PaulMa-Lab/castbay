@@ -1,11 +1,11 @@
 import AppKit
 import ApplicationServices
 
-let name = "MacCast TV"
+var name = "MacCast TV"
 let args = CommandLine.arguments
 let probe = args.contains("--probe")
 let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
-  "Library/Logs/MacCast.log")
+  "Library/Logs/MacCastConnect.log")
 func log(_ message: String) {
   let line = ISO8601DateFormatter().string(from: Date()) + " " + message + "\n"
   print(line, terminator: "")
@@ -201,7 +201,7 @@ func displayMenu() -> (Bool, String) {
     cancel()
     pauseFor(0.6)
   }
-  return (false, "未发现唯一的MacCast TV，请确认映湾已打开")
+  return (false, "未发现唯一匹配的接收器，请确认映湾已打开")
 }
 if args.contains("--test") {
   let air: Dict = ["spdisplays_connection_type": "spdisplays_airplay"]
@@ -219,92 +219,16 @@ if args.contains("--test") {
   print("5 checks passed")
   exit(0)
 }
-let application = NSApplication.shared
-application.setActivationPolicy(.accessory)
-let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-status.button?.title = "MacCast…"
-func finish(_ ok: Bool, _ msg: String) -> Never {
-  log(msg)
-  status.button?.title = msg
-  if !ok && !probe {
-    let alert = NSAlert()
-    alert.messageText = "MacCast"
-    alert.informativeText = msg
-    application.activate(ignoringOtherApps: true)
-    alert.runModal()
-  } else {
-    pauseFor(1.5)
-  }
-  exit(ok ? 0 : 1)
-}
-#if compiler(>=6.3)
-  if #available(macOS 27.3, *), args.contains("--request-all") || args.contains("--permissions") {
-    func allowed(_ target: String, prompt: Bool = false) -> Bool {
-      let options = [
-        kAXTrustedCheckOptionTargetBundleIdentifier as String: target as Any,
-        kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt as Any,
-      ]
-      return AXIsProcessTrustedWithOptions(options as CFDictionary)
-    }
-    let all = kAXTrustedCheckTargetAllApplications as String
-    log(
-      "all=\(allowed(all)) displays=\(allowed("com.apple.Displays-Settings.extension")) settings=\(allowed("com.apple.systempreferences")) control=\(allowed("com.apple.controlcenter"))"
-    )
-    if args.contains("--request-all") && !allowed(all) {
-      application.setActivationPolicy(.regular)
-      let w = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 440, height: 115), styleMask: [.titled, .closable],
-        backing: .buffered, defer: false)
-      w.title = "MacCast · 权限检查"
-      w.isReleasedWhenClosed = false
-      let label = NSTextField(wrappingLabelWithString: "正在请求系统授权。请只在 macOS 系统提示中确认。")
-      label.frame = NSRect(x: 20, y: 12, width: 400, height: 83)
-      w.contentView?.addSubview(label)
-      w.center()
-      w.makeKeyAndOrderFront(nil)
-      application.activate(ignoringOtherApps: true)
-      DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-        guard w.isVisible else { exit(0) }
-        let opts = [
-          kAXTrustedCheckOptionTargetBundleIdentifier as String: [
-            kAXTrustedCheckTargetAllApplications as String
-          ] as Any, kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true as Any,
-        ]
-        let ok = AXIsProcessTrustedWithOptions(opts as CFDictionary)
-        log("front=\(application.isActive) all prompt returned=\(ok)")
-      }
-      DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
-        label.stringValue = "系统尚未确认整机权限。这里是MacCast的状态窗口，不接收密码。请查看系统设置中的授权请求。"
-      }
-      Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-        if !w.isVisible { exit(0) }
-        if allowed(all) {
-          log("all approved")
-          exit(0)
-        }
-      }
-      DispatchQueue.main.asyncAfter(deadline: .now() + 150) { exit(2) }
-      application.run()
-    }
-    exit(0)
+
+umask(0o077)
+#if DEBUG
+  if args.contains("--loopback-test") {
+    try runTest()
+    dispatchMain()
   }
 #endif
-let initial = state()
-log("start \(initial.rawValue) probe=\(probe) AX=\(AXIsProcessTrusted())")
-if !AXIsProcessTrusted() {
-  if probe { finish(false, "尚未授权") }
-  let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-  _ = AXIsProcessTrustedWithOptions(prompt)
-  log("waiting for permission, no connection attempt")
-  exit(2)
-}
-if !probe {
-  switch initial {
-  case .target: finish(true, "接收端已连接")
-  case .occupied: finish(false, "已有其他或未识别的投屏，保持原样")
-  case .unknown: finish(false, "无法确认目前显示状态")
-  case .free: break
-  }
-}
-let result = displayMenu()
-finish(result.0, result.1)
+let application = NSApplication.shared
+let controller = Controller()
+application.delegate = controller
+application.setActivationPolicy(.accessory)
+application.run()

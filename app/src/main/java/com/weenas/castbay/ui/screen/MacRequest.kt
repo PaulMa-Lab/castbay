@@ -20,19 +20,21 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.*
 
-private const val ALIAS = "maccast.v1"
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 private fun keys() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-private fun send(context: Context, code: String?): String {
+private fun send(mac: FoundMac, receiver: String, code: String?): String {
+    val alias = "maccast.v2." + mac.fp
     val store = keys()
     val newKey = if (code != null) ByteArray(32).also { SecureRandom().nextBytes(it) } else null
-    val old = if (code == null) store.getKey(ALIAS, null) as? SecretKey ?: return "AUTH" else null
+    val old = if (code == null) store.getKey(alias, null) as? SecretKey ?: return "AUTH" else null
     try {
-        val cert = context.assets.open("maccast/host.der").use { it.readBytes() }
-        val result = MacWire.request(cert, context.assets.open("maccast/host.txt").bufferedReader().use { it.readText().trim() }, 18136, code, newKey, old)
+        val tv = android.util.Base64.encodeToString(receiver.toByteArray(), android.util.Base64.NO_WRAP)
+        val result = MacConnect.request(mac.fp, tv, mac.host, mac.port, code, newKey, old)
         if (result == "PAIRED" && newKey != null) {
             val protection = KeyProtection.Builder(KeyProperties.PURPOSE_SIGN)
                 .setDigests(KeyProperties.DIGEST_SHA256).build()
-            store.setEntry(ALIAS, KeyStore.SecretKeyEntry(SecretKeySpec(newKey, "HmacSHA256")), protection)
+            store.setEntry(alias, KeyStore.SecretKeyEntry(SecretKeySpec(newKey, "HmacSHA256")), protection)
         }
         return result
     } finally { newKey?.fill(0) }
@@ -42,27 +44,36 @@ private fun send(context: Context, code: String?): String {
 internal fun MacRequestButton(receiver: String) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    if (!remember { context.assets.list("maccast")?.toSet()?.containsAll(listOf("host.txt","host.der")) == true }) return
-    var paired by remember { mutableStateOf(runCatching { keys().containsAlias(ALIAS) }.getOrDefault(false)) }
+    var list by remember { mutableStateOf(emptyList<FoundMac>()) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var picker by remember { mutableStateOf(false) }
+    var current by remember { mutableStateOf<FoundMac?>(null) }
+    var paired by remember { mutableStateOf(false) }
+    DisposableEffect(refresh) {
+        val scan = Discovery(context) { list = it }
+        scan.start()
+        onDispose { scan.stop() }
+    }
     var dialog by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     fun request(pin: String?) {
+        val mac = current ?: return
         if (busy) return
         busy = true
         note = ""
         scope.launch {
             try {
-                val result = withContext(Dispatchers.IO) { send(context,pin) }
+                val result = withContext(Dispatchers.IO) { send(mac,receiver,pin) }
                 when (result) {
-                    "PAIRED" -> { paired=true; code=""; dialog=false; note=context.getString(R.string.maccast_paired) }
+                    "PAIRED" -> { paired=true; code=""; dialog=false; picker=false; note=context.getString(R.string.maccast_paired) }
                     "ACCEPTED" -> { note=context.getString(R.string.maccast_accepted); delay(16000); note=context.getString(R.string.maccast_timeout) }
                     "ALREADY" -> note=context.getString(R.string.maccast_already)
                     "BUSY" -> note=context.getString(R.string.maccast_busy)
                     "LOCKED" -> note=context.getString(R.string.maccast_locked)
                     "OTHER" -> note=context.getString(R.string.maccast_other)
-                    "AUTH" -> { paired=false; dialog=true; note=context.getString(R.string.maccast_auth) }
+                    "AUTH" -> { paired=false; picker=false; dialog=true; note=context.getString(R.string.maccast_auth) }
                     "CODE" -> note=context.getString(R.string.maccast_expired)
                     "TARGET" -> note=context.getString(R.string.maccast_target)
                     else -> note=context.getString(R.string.maccast_check)
@@ -74,22 +85,47 @@ internal fun MacRequestButton(receiver: String) {
             finally { busy=false }
         }
     }
-    Spacer(Modifier.height(8.dp))
-    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        HomeButton(if (busy) context.getString(R.string.maccast_sending) else if(paired) context.getString(R.string.maccast_cast) else context.getString(R.string.maccast_pair_title)) {
-            if(!busy) {
-                if(receiver!="MacCast TV") note=context.getString(R.string.maccast_rename)
-                else if(paired) request(null) else {note=""; dialog=true}
-            }
-        }
-        if(paired) HomeButton(context.getString(R.string.maccast_manage),muted=true) {if(!busy){note="";dialog=true}}
+    fun select(mac: FoundMac, manage: Boolean = false) {
+        if (busy) return
+        current = mac
+        paired = runCatching { keys().containsAlias("maccast.v2." + mac.fp) }.getOrDefault(false)
+        code = ""
+        note = ""
+        picker = false
+        if (paired && !manage) request(null) else dialog = true
     }
-    if(note.isNotEmpty() && !dialog) Text(note, color=Color.White,fontSize=15.sp,lineHeight=19.sp)
+    Spacer(Modifier.height(8.dp))
+    val single = list.singleOrNull()
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        HomeButton(if (busy) context.getString(R.string.maccast_sending)
+            else single?.title ?: context.getString(R.string.maccast_choose, list.size)) {
+            if (single != null) select(single) else if (!busy) picker = true
+        }
+        if (single != null) HomeButton(context.getString(R.string.maccast_manage), muted = true) {
+            if (!busy) picker = true
+        }
+    }
+    if (picker) AlertDialog(
+        onDismissRequest = { picker = false },
+        title = { Text(context.getString(R.string.maccast_choose, list.size)) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (list.isEmpty()) Text(context.getString(R.string.maccast_search))
+            list.forEach { mac ->
+                Row {
+                    TextButton(onClick = { select(mac) }) { Text(mac.title) }
+                    TextButton(onClick = { select(mac,true) }) { Text(context.getString(R.string.maccast_manage)) }
+                }
+            }
+        }},
+        confirmButton = { TextButton(onClick = { list = emptyList(); refresh++ }) { Text(context.getString(R.string.maccast_refresh)) } },
+        dismissButton = { TextButton(onClick = { picker = false }) { Text(context.getString(R.string.maccast_cancel)) } }
+    )
+    if(note.isNotEmpty() && !dialog && !picker) Text(note, color=Color.White,fontSize=15.sp,lineHeight=19.sp)
     if(dialog) AlertDialog(
         onDismissRequest={if(!busy){dialog=false;code="";note=""}},
         title={Text(context.getString(R.string.maccast_pair_title))},
-        text={ Column {
-            Text(context.getString(R.string.maccast_details))
+        text={ Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text(context.getString(R.string.maccast_details, current?.fp?.take(6)?.uppercase().orEmpty()))
             Text("CastBay · weenas & contributors | MacCast · PaulMa-Lab", fontSize=12.sp)
             OutlinedTextField(value=code,onValueChange={code=it.filter{c->c in '0'..'9'}.take(6)},
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,
@@ -100,7 +136,7 @@ internal fun MacRequestButton(receiver: String) {
         dismissButton={Row{
             if(paired) TextButton(enabled=!busy,onClick={
                 scope.launch {
-                    val ok=withContext(Dispatchers.IO){runCatching{keys().deleteEntry(ALIAS)}.isSuccess}
+                    val ok=withContext(Dispatchers.IO){runCatching{keys().deleteEntry("maccast.v2." + current!!.fp)}.isSuccess}
                     if(ok){paired=false;code="";dialog=false;note=context.getString(R.string.maccast_removed)}
                 }
             }){ Text(context.getString(R.string.maccast_remove)) }
