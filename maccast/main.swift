@@ -5,8 +5,9 @@ var name = "MacCast TV"
 let args = CommandLine.arguments
 let probe = args.contains("--probe")
 let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
-  "Library/Logs/MacCastConnect.log")
+  "Library/Logs/MacCastPublic.log")
 func log(_ message: String) {
+  if args.contains("--loopback-test") { return }
   let line = ISO8601DateFormatter().string(from: Date()) + " " + message + "\n"
   print(line, terminator: "")
   if args.contains("--test") { return }
@@ -73,7 +74,7 @@ func waitFor(_ seconds: Double, _ query: () -> Element?) -> Element? {
   } while ProcessInfo.processInfo.systemUptime < end
   return nil
 }
-func displayMenu() -> (Bool, String) {
+func displayMenu(permit: () -> Bool) -> (Bool, String) {
   guard let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings.extension"),
     NSWorkspace.shared.open(url)
   else { return (false, "无法打开显示器设置") }
@@ -186,6 +187,10 @@ func displayMenu() -> (Bool, String) {
       else {
         cancel()
         return (false, "接收端已勾选、不可用或已有投屏，已停止操作")
+      }
+      guard permit() else {
+        cancel()
+        return (false, "权限、配对或锁屏状态已改变，未发起投屏")
       }
       log("request target once")
       guard press(item) else {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">CastBay · MacCast Test</string>
+    <string name="app_name">CastBay · MacCast Beta</string>
     <string name="app_tagline">Android TV、車載ディスプレイ、タブレット向けのAirPlay・DLNA・PCレシーバー</string>
     <string name="app_slogan">さっとキャスト、すぐそこに。CastBayでくつろぎの時間を。</string>
     <string name="phone_not_supported_title">CastBayはテレビ向けアプリです</string>

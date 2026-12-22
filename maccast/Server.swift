@@ -132,6 +132,14 @@ final class MirrorServer {
     while title.utf8.count > 46 { title.removeLast() }
     return title + " · " + fingerprint.prefix(6).uppercased()
   }
+  // Load the local identity away from AppKit. Only the main queue starts the listener.
+  static func prepare(root: URL, test: Bool = false,
+                      completion: @escaping (Result<MirrorServer, Error>) -> Void) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let result = Result { try MirrorServer(root: root, test: test) }
+      DispatchQueue.main.async { completion(result) }
+    }
+  }
   init(root: URL, test: Bool = false) throws {
     self.test = test
     record = root.appendingPathComponent("paired")
@@ -223,7 +231,7 @@ final class MirrorServer {
         return reply("LOCKED")
       }
       do { try key.write(to: record, options: .atomic) } catch { return reply("ERROR") }
-      onUpdate("已配对。在映湾里点这台 Mac 即可投屏。")
+      onUpdate("已配对，等待电视发起投屏请求。")
       return reply("PAIRED")
     }
     guard a[0] == "CAST", let key = try? Data(contentsOf: record), key.count == 32,
@@ -249,12 +257,22 @@ final class MirrorServer {
       busy = false
       return reply("TARGET")
     }
+    log("cast accepted")
     reply("ACCEPTED")
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
       defer { self.busy = false }
-      guard unlocked(), (try? Data(contentsOf: self.record)) == key else { return }
+      func allowed() -> Bool {
+        authorized() && unlocked() && (try? Data(contentsOf: self.record)) == key
+      }
+      guard allowed() else {
+        log("cast cancelled")
+        self.onUpdate("权限、配对或锁屏状态已改变，已停止投屏请求。")
+        return
+      }
       self.onUpdate("正在连接 " + target)
-      self.onUpdate(displayMenu().1)
+      let result = displayMenu(permit: allowed)
+      log(result.0 ? "connected" : "connection unconfirmed")
+      self.onUpdate(result.1)
     }
   }
 }
@@ -263,7 +281,12 @@ final class MirrorServer {
   var testing: MirrorServer?
   func runTest() throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    let s = try MirrorServer(root: dir, test: true)
+    MirrorServer.prepare(root: dir, test: true) { result in
+      guard case let .success(s) = result else { exit(1) }
+      startTest(s, dir: dir)
+    }
+  }
+  func startTest(_ s: MirrorServer, dir: URL) {
     testing = s
     if args.contains("--browse-test") {
       s.listener.service = NWListener.Service(

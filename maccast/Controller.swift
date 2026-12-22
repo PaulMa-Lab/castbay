@@ -21,7 +21,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate {
   let auth = NSButton(title: "授权显示器控制", target: nil, action: nil)
   var server: MirrorServer?
   func applicationDidFinishLaunching(_ notification: Notification) {
-    window.title = "MacCast for CastBay · 映湾投屏"
+    window.title = "MacCast for CastBay · 0.5.0 Public Beta 1"
     window.isReleasedWhenClosed = false
     window.delegate = self
     window.center()
@@ -60,23 +60,35 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let footer = NSStackView(views: [login, quit])
     footer.spacing = 32
     let views: [NSView] = [
-      label, hint("在同一局域网打开「映湾 · MacCast」，选择上方名称。核对设备标识后，输入下方配对码。"), pin, msg, row,
+      label, hint("在同一局域网打开「映湾 · MacCast」，选择上方名称。核对标识后输入配对码。配对成功将立即请求投屏。"), pin, msg, row,
       hint("控制权限用于操作系统显示器菜单，可能允许控制整台 Mac。只在可信网络配对，能操作该电视的人将能请求查看已解锁的完整桌面。"), footer,
       hint("CastBay · weenas 与贡献者   /   MacCast · PaulMa-Lab"),
     ]
     for v in views { stack.addArrangedSubview(v) }
+    auth.isEnabled = false
+    pair.isEnabled = false
+    forget.isEnabled = false
     show()
+    let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
+      "Library/Application Support/MacCastPublic")
+    MirrorServer.prepare(root: root) { [weak self] result in
+      guard let self else { return }
+      self.finishStartup(result)
+      pair.isEnabled = self.server != nil
+      forget.isEnabled = self.server != nil
+    }
+  }
+  private func finishStartup(_ result: Result<MirrorServer, Error>) {
     do {
-      let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
-        "Library/Application Support/MacCastConnect")
-      let s = try MirrorServer(root: root)
+      let s = try result.get()
       server = s
       label.stringValue = s.title
       s.onUpdate = { [weak self] text in
         self?.msg.stringValue = text
         self?.refresh()
       }
-      s.listener.stateUpdateHandler = { [weak self] state in
+      s.listener.stateUpdateHandler = { [weak self, weak s] state in
+        guard let s else { return }
         switch state {
         case .ready:
           self?.msg.stringValue =

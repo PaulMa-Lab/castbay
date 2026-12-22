@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>io.github.paulma-lab.maccast.connect</string>
+<key>CFBundleIdentifier</key><string>io.github.paulma-lab.maccast.public</string>
 <key>CFBundleExecutable</key><string>MacCast</string>
 <key>CFBundleIconFile</key><string>MacCast.icns</string>
 <key>CFBundleName</key><string>MacCast</string>
 <key>CFBundleDisplayName</key><string>MacCast</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>4</string>
-<key>CFBundleShortVersionString</key><string>0.4.0</string>
+<key>CFBundleVersion</key><string>5</string>
+<key>CFBundleShortVersionString</key><string>0.5.0</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>LSUIElement</key><true/>
 <key>NSAccessibilityUsageDescription</key><string>通过系统设置的显示器菜单连接已配对的映湾接收器。</string>
